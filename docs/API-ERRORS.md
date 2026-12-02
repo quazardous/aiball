@@ -121,6 +121,7 @@ branch on the status's generic code, and a precise code only ever narrows it.
 | `NOT_IDLE` | 409 | `consumer.restart_claude`: Claude works; the restart waits until it is idle (or pass `when_idle`). `loop.restart` and `loop.wake`: Claude works (or pass `force`). |
 | `NO_ROOT` | 409 | `project.rename_all` without `cwd`: aiball knows no folder for the project; `details.roots` is empty. |
 | `AMBIGUOUS_ROOT` | 409 | `project.rename_all` without `cwd`: the project is known in several folders; `details.roots` lists them. |
+| `NODE_NAME_TAKEN` | 409 | `node.rename`: another proxy node already shows this name, case aside; `details.node_id` names it. Nothing was changed. |
 
 ## On the client side
 

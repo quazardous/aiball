@@ -324,7 +324,8 @@ export function authenticate(input: AuthInput): AuthOutcome {
             if (labelRaw && labelRaw !== row.label) updateTokenLabel(token, labelRaw);
         }
         // #3312 — the node the call comes through: its label, else its token's.
-        ctx.machine = `node:${(typeof advertised === "string" && advertised.trim()) || row.label || "?"}`;
+        // #5677 — or the name the hub gave it, which wins.
+        ctx.machine = `node:${row.name || (typeof advertised === "string" && advertised.trim()) || row.label || "?"}`;
         readHints(input, ctx);
         return { ok: true, ctx };
     }

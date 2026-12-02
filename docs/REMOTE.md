@@ -150,6 +150,13 @@ proxy:
 That's it — every local client on B (loops, MCP, CLI, web UI) now reaches A
 token-less over the UDS / `127.0.0.1`, as if A were local.
 
+**Naming a node on the hub.** The node's label is what it calls itself, and it
+sends it with every request. Two systems booting on one machine both default to
+its hostname, and only the hub sees both. So the hub can give a node its own
+name: open the node under Nodes and fill its *name*. That name wins wherever the
+hub shows the node. The label the node advertises keeps updating underneath, and
+shows again once the name is cleared.
+
 > Today the proxy relays the data plane; **launching a loop on B from A's web UI**
 > needs a reverse control channel (A→B) and is a follow-up — local launch
 > on B works now.

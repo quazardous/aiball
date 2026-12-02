@@ -23,6 +23,10 @@ dates are YYYY-MM-DD.
 
 ## [Unreleased]
 
+### Added
+
+- A proxy node can be renamed from the hub, in its page under Nodes. Two systems on one machine no longer show under the same hostname, and the name holds whatever the node calls itself.
+
 ## [0.60.1] — 2026-12-02
 
 ### Changed

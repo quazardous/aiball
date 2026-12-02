@@ -2851,6 +2851,41 @@
       ]
     },
     {
+      "name": "node.rename",
+      "description": "Name a node from the hub. The name wins over the label the node advertises; an empty one clears it, and the node's own label shows again.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "label",
+          "required": true,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "name": "node_id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      },
+      "x-callers": [
+        "human"
+      ]
+    },
+    {
       "name": "node.revoke",
       "description": "Revoke a node: its token goes, and it can no longer relay.",
       "paramStructure": "by-name",
@@ -6165,6 +6200,7 @@
             "MILESTONE_INVALID",
             "MILESTONE_RELEASED",
             "MODERATOR_ONLY",
+            "NODE_NAME_TAKEN",
             "NOT_FOUND",
             "NOT_IDLE",
             "NOT_IMPLEMENTED",

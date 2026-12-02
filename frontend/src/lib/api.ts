@@ -1377,6 +1377,9 @@ export const api = {
      *  request that is no longer pending, so a stale panel cannot double-mint. */
     decideNodeEnrollment: (id: string, verdict: "approve" | "reject") =>
         call<NodeEnrollment>("node.decide_enrollment", { id, verdict }),
+    /** #5677 — name a node from the hub; null or empty gives it back its own label. */
+    renameNode: (node_id: string, label: string | null) =>
+        call<NodeView>("node.rename", { node_id, label }),
     /** #424: revoke a node by its non-secret handle (deletes the node token). */
     revokeNode: (node_id: string) =>
         call<{ node_id: string; revoked: boolean }>("node.revoke", { node_id }),
@@ -1436,7 +1439,12 @@ export interface ProjectSignal {
 /** #424: a proxy node for the Nodes panel — never carries the token value. */
 export interface NodeView {
     node_id: string;
+    /** The name shown: the hub's when the node was renamed, else its own label. */
     label: string | null;
+    /** #5677 — the label the node advertises itself. */
+    node_label?: string | null;
+    /** #5677 — true when the hub renamed the node. */
+    renamed?: boolean;
     created_at: string;
     last_used_at: string | null;
     last_seen_ip: string | null;

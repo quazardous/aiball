@@ -18,7 +18,13 @@ export interface RelayedConsumer {
 export interface NodeView {
     /** Stable, non-secret handle (sha256(token) prefix) — use for revoke. */
     node_id: string;
+    /** The name the panel shows: the hub's (#5677) when the node was renamed,
+     *  else the label the node advertises. */
     label: string | null;
+    /** #5677 — the label the node advertises itself, whatever the hub named it. */
+    node_label: string | null;
+    /** #5677 — true when the hub renamed the node: `label` is then the hub's name. */
+    renamed: boolean;
     created_at: string;
     last_used_at: string | null;
     /** The node's last peer IP (stamped on relay). NULL if never used since #424. */
@@ -66,7 +72,9 @@ export function listNodes(): NodeView[] {
         const rel: RelayedConsumer[] = consumersRelayedBy(nodeId(n.token)).map((consumer_id) => ({ consumer_id, last_seen_at: seenAt.get(consumer_id) ?? null }));
         return {
             node_id: nodeId(n.token),
-            label: n.label,
+            label: n.name ?? n.label,
+            node_label: n.label,
+            renamed: n.name != null,
             created_at: n.createdAt,
             last_used_at: n.lastUsedAt,
             last_seen_ip: n.lastSeenIp ?? null,
@@ -91,6 +99,8 @@ export function listNodesWithRevoked(nowMs: number = Date.now()): NodeView[] {
         .map((r): NodeView => ({
             node_id: r.nodeId,
             label: r.label,
+            node_label: r.label,
+            renamed: false,
             created_at: r.createdAt ?? r.revokedAt,
             last_used_at: r.lastUsedAt,
             last_seen_ip: r.lastSeenIp,
@@ -127,7 +137,7 @@ export function revokeNode(node_id: string, by?: string | null): boolean {
     try {
         const row = {
             nodeId: node_id,
-            label: match.label ?? null,
+            label: match.name ?? match.label ?? null,
             displayHost: match.displayHost ?? null,
             displayHostProvider: match.displayHostProvider ?? null,
             lastSeenIp: match.lastSeenIp ?? null,
@@ -143,4 +153,34 @@ export function revokeNode(node_id: string, by?: string | null): boolean {
         console.error("node revocation tombstone failed (the token IS revoked):", e);
     }
     return true;
+}
+
+/** #5677 — the longest name the hub gives a node: it is a row heading, not a note. */
+export const NODE_NAME_MAX = 64;
+
+export type RenameNodeResult =
+    | { ok: true; node: NodeView }
+    | { ok: false; reason: "not_found" | "too_long" | "taken"; taken_by?: string };
+
+/**
+ * #5677 — the hub names a node. The name wins over the label the node
+ * advertises (which keeps syncing underneath, and shows again if the name is
+ * cleared): two boots of one machine both call themselves after its hostname,
+ * and only the hub sees both. An empty name clears it. Two live nodes cannot
+ * share a name, case aside: the panel would no longer tell them apart.
+ */
+export function renameNode(node_id: string, name: string | null): RenameNodeResult {
+    const db = getDb();
+    const nodes = db.select().from(schema.tokens).where(eq(schema.tokens.kind, "node")).all();
+    const match = nodes.find((n) => nodeId(n.token) === node_id);
+    if (!match) return { ok: false, reason: "not_found" };
+    const wanted = name?.trim() || null;
+    if (wanted && wanted.length > NODE_NAME_MAX) return { ok: false, reason: "too_long" };
+    if (wanted) {
+        const lower = wanted.toLowerCase();
+        const other = nodes.find((n) => n.token !== match.token && (n.name ?? n.label ?? "").toLowerCase() === lower);
+        if (other) return { ok: false, reason: "taken", taken_by: nodeId(other.token) };
+    }
+    db.update(schema.tokens).set({ name: wanted }).where(eq(schema.tokens.token, match.token)).run();
+    return { ok: true, node: listNodes().find((n) => n.node_id === node_id)! };
 }

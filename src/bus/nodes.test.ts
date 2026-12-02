@@ -60,6 +60,7 @@ test("every node and key surface is a human's", async () => {
     for (const [m, p] of [
         ["node.list", {}], ["node.pairing", {}], ["node.set_pairing", { verb: "open" }], ["node.enrollments", {}],
         ["node.decide_enrollment", { id: "x", verdict: "approve" }], ["node.revoke", { node_id: "x" }],
+        ["node.rename", { node_id: "x", label: "y" }],
         ["signal_key.list", {}], ["signal_key.create", { label: "l" }], ["signal_key.update", { key_id: "x", note: "n" }],
         ["signal_key.revoke", { key_id: "x" }], ["project.signals", { name: "p-nodes" }],
     ] as const) {
@@ -93,4 +94,35 @@ test("a signal key: minted with its token once, listed without it, changed, revo
     assert.deepEqual(await boss.call("signal_key.revoke", { key_id: key.key_id }), { key_id: key.key_id, revoked: true });
     await assert.rejects(boss.call("signal_key.revoke", { key_id: key.key_id }), status(404));
     assert.deepEqual(await boss.call("project.signals", { name: "p-nodes" }), (await direct("project.signals", { name: "p-nodes" })).json);
+});
+
+test("#5677 — the hub renames a node, and the label the node advertises no longer overrides it", async () => {
+    const boss = await as(BOSS);
+    const linux = issueToken({ kind: "node", label: "classy" }).token;
+    issueToken({ kind: "node", label: "papy" });
+    type Node = { node_id: string; label: string | null; node_label: string | null; renamed: boolean };
+    const find = async (self: string) => (await boss.call<Node[]>("node.list", {})).find((n) => n.node_label === self)!;
+    const id = (await find("classy")).node_id;
+
+    const renamed = await boss.call<Node>("node.rename", { node_id: id, label: "  classy-linux " });
+    assert.deepEqual([renamed.label, renamed.node_label, renamed.renamed], ["classy-linux", "classy", true]);
+
+    // The node keeps advertising its hostname on every request: the hub's name stays.
+    const { authenticate } = await import("../auth.js");
+    const seen = authenticate({
+        transport: "tcp", token: linux, ip: "100.64.0.9",
+        header: (h) => ({ authorization: `Bearer ${linux}`, "x-aiball-node-label": "classy-host" } as Record<string, string>)[h.toLowerCase()],
+    });
+    assert.ok(seen.ok);
+    assert.equal(seen.ok && seen.ctx.machine, "node:classy-linux", "the board traces the node under the hub's name");
+    const after = await find("classy-host");
+    assert.deepEqual([after.label, after.renamed], ["classy-linux", true], "the advertised label syncs underneath, the name wins");
+
+    await assert.rejects(boss.call("node.rename", { node_id: id, label: "PAPY" }), code("NODE_NAME_TAKEN"), "a name another node shows, case aside");
+    await assert.rejects(boss.call("node.rename", { node_id: id, label: "x".repeat(65) }), status(400));
+    await assert.rejects(boss.call("node.rename", { node_id: "nope", label: "z" }), status(404));
+    assert.deepEqual((await direct("node.rename", { node_id: id, label: "classy-linux" })).status, 200, "a direct call, the same method");
+
+    const cleared = await boss.call<Node>("node.rename", { node_id: id, label: "" });
+    assert.deepEqual([cleared.label, cleared.renamed], ["classy-host", false], "clearing the name gives the node its own label back");
 });

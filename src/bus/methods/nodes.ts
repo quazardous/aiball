@@ -10,7 +10,7 @@ import { hostname } from "node:os";
 import { z } from "zod";
 import { listSwitches } from "../../db/master-switches.js";
 import { consumerIdOf, defineMethod, Refusal } from "../methods.js";
-import { listNodesWithRevoked, revokeNode } from "../../db/nodes.js";
+import { listNodesWithRevoked, NODE_NAME_MAX, renameNode, revokeNode } from "../../db/nodes.js";
 import { approveEnrollment, listEnrollments, rejectEnrollment } from "../../db/node-enrollments.js";
 import { getProxyNodeWsState } from "../../proxy-ws.js";
 import { DEFAULT_PAIRING_WINDOW_MS, closePairingWindow, openPairingWindow, pairingWindow } from "../../node-pairing-window.js";
@@ -95,6 +95,26 @@ defineMethod({
         if (!revokeNode(p.node_id, consumerIdOf(caller))) throw new Refusal(404, "node not found");
         broadcast({ type: "consumer_changed", data: { node_id: p.node_id, revoked: true } });
         return { node_id: p.node_id, revoked: true };
+    },
+});
+
+/**
+ * #5677 — name a node from the hub. The name wins over the label the node
+ * advertises; an empty one clears it, and the node's own label shows again.
+ */
+defineMethod({
+    name: "node.rename",
+    ...humanOnly("renaming a node is moderator-only"),
+    params: z.object({ node_id: z.string(), label: z.string().nullable() }),
+    run: (_caller, p) => {
+        const r = renameNode(p.node_id, p.label);
+        if (!r.ok) {
+            if (r.reason === "not_found") throw new Refusal(404, "node not found");
+            if (r.reason === "too_long") throw new Refusal(400, `a node name is at most ${NODE_NAME_MAX} characters`);
+            throw new Refusal(409, "another node already has this name", ERROR_CODES.NODE_NAME_TAKEN, { node_id: r.taken_by });
+        }
+        broadcast({ type: "consumer_changed", data: { node_id: p.node_id, label: r.node.label } });
+        return r.node;
     },
 });
 

@@ -16,6 +16,7 @@ import { fmtDateTime } from "../lib/time-zone";
  */
 import { ref, watch } from "vue";
 import Button from "primevue/button";
+import InputText from "primevue/inputtext";
 import { useConfirm } from "primevue/useconfirm";
 import { useToast } from "primevue/usetoast";
 import { api, type NodeView } from "../lib/api";
@@ -106,6 +107,26 @@ function formatProxyVersion(s: WsState): string {
     return "(unknown)";
 }
 
+// #5677 — the hub names the node; the name wins over the one it advertises,
+// and clearing it gives that one back.
+async function rename(value: string): Promise<void> {
+    const n = node.value;
+    if (!n) return;
+    const wanted = value.trim() || null;
+    if (wanted === (n.renamed ? n.label : null)) return;
+    try {
+        node.value = { ...n, ...(await api.renameNode(n.node_id, wanted)) };
+        toast.add({ severity: "success", summary: wanted ? `Renamed to ${wanted}` : "Name cleared", life: 3000 });
+    } catch (e) {
+        toast.add({
+            severity: "error",
+            summary: "Rename failed",
+            detail: e instanceof Error ? e.message : String(e),
+            life: 6000,
+        });
+    }
+}
+
 // #433: confirm before revoking (destructive — cuts the node + every consumer
 // it relays). On success we leave the detail page (the node no longer exists).
 function revoke(): void {
@@ -192,7 +213,17 @@ function relayedSortValue(c: RelayedRow, key: string): string | number {
                 <FieldRow v-if="node.ws_state?.connected && (node.ws_state.node_version || node.ws_state.node_commit)" label="proxy version">
                     <span class="aiball-mono">{{ formatProxyVersion(node.ws_state) }}</span>
                 </FieldRow>
-                <FieldRow label="label">{{ node.label || "(unlabelled)" }}</FieldRow>
+                <FieldRow label="name">
+                    <InputText
+                        :key="`${node.node_id}:${node.label}`"
+                        :model-value="node.renamed ? node.label ?? '' : ''"
+                        :placeholder="node.node_label || '(unlabelled)'"
+                        size="small"
+                        maxlength="64"
+                        @change="(e: Event) => rename((e.target as HTMLInputElement).value)"
+                    />
+                    <span class="node-self-label">calls itself {{ node.node_label || "(unlabelled)" }}</span>
+                </FieldRow>
                 <FieldRow label="node id"><span class="aiball-mono">{{ node.node_id }}</span></FieldRow>
                 <!-- #524 : display_host résolu côté node par sa provider chain
                      (tailscale → hostname → …). NULL pour les nodes legacy ou
@@ -255,6 +286,11 @@ function relayedSortValue(c: RelayedRow, key: string): string | number {
 </template>
 
 <style>
+.node-self-label {
+    margin-left: 0.6rem;
+    color: var(--p-text-muted-color);
+    font-size: 0.85em;
+}
 /* Layout (largeur + carte) → `<AdminDetailLayout>` (#458). */
 /* En-tête (breadcrumb + titre) → bricks internes du layout. */
 .node-detail__error {

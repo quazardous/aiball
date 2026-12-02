@@ -775,6 +775,10 @@ export const tokens = sqliteTable("tokens", {
      *  used by the UI to render a tiny provider chip beside the host. */
     displayHost: text("display_host"),
     displayHostProvider: text("display_host_provider"),
+    /** #5677 — the name the hub gave a proxy node (Nodes panel). Wins over
+     *  `label`, which the node advertises itself and keeps in sync. NULL =
+     *  not renamed. */
+    name: text("name"),
 }, (t) => [
     index("idx_tokens_consumer").on(t.consumerId),
     index("idx_tokens_kind").on(t.kind),

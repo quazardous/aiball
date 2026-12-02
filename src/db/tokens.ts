@@ -28,6 +28,8 @@ export interface Token {
     consumer_id: string | null;
     kind: TokenKind;
     label: string | null;
+    /** #5677 — a node's name given by the hub; wins over `label`. Null otherwise. */
+    name?: string | null;
     /** #2276 — who a signal key was given to and why. */
     note: string | null;
     created_at: string;
@@ -44,6 +46,7 @@ function rowToToken(r: schema.Token): Token {
         consumer_id: r.consumerId,
         kind: (r.kind as TokenKind) ?? "agent",
         label: r.label,
+        name: r.name ?? null,
         note: r.note ?? null,
         created_at: r.createdAt,
         last_used_at: r.lastUsedAt,
