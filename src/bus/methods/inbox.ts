@@ -3,7 +3,7 @@ import { z } from "zod";
 import { waitsOnFor } from "../../queries/inbox-waits-on.js";
 import { consumerIdOf, defineMethod } from "../methods.js";
 import { flag } from "../params.js";
-import { isHuman, listMessages, ticketUnreadFlags, type MessageStatus } from "../../db.js";
+import { isHuman, listMessages, listTicketHeads, ticketMessagesByIds, ticketUnreadFlags, type MessageStatus } from "../../db.js";
 import { emptyAgg, getInboxAgg } from "../../db/inbox-agg.js";
 import { buildInboxRow, buildInboxRowContext, inboxRowCheap } from "../../queries/inbox-row.js";
 import { buildPilotFacts, pilotFields } from "../../queries/inbox-pilot.js";
@@ -53,7 +53,10 @@ defineMethod({
     // (≥1 unseen ping on the thread for that consumer).
     const consumerId = consumerIdOf(caller);
 
-    let tickets = listMessages({ kind: "ticket_created", project });
+    // #5406 — filter, sort and page on the slim heads; the whole tickets are
+    // read below for the rows kept, not for every ticket of the board.
+    let tickets = listTicketHeads(project);
+    const headCount = tickets.length;
     // #2072 — `ids` narrows to specific tickets so a client can refresh ONE row
     // instead of a page. Every other filter still applies, and that is the
     // useful part: an empty answer means "this ticket no longer belongs in this
@@ -132,8 +135,14 @@ defineMethod({
 
     // #2072 — the row is built by the shared builder, so a mutation that
     // returns "the updated object" returns exactly what the list holds.
-    const rowCtx = buildInboxRowContext(tickets, consumerId, project);
-    let rows = tickets.map((t) => buildInboxRow(t, rowCtx));
+    // Most of the heads kept (no paging, one small project): one scan beats
+    // naming them all.
+    const keptIds = tickets.map((t) => t.id);
+    const full = keptIds.length * 2 > headCount
+        ? inOrder(keptIds, listMessages({ kind: "ticket_created", project }))
+        : ticketMessagesByIds(keptIds);
+    const rowCtx = buildInboxRowContext(full, consumerId, project);
+    let rows = full.map((t) => buildInboxRow(t, rowCtx));
 
     if (status === "pending") {
         rows = rows.filter((r) => r.status === "pending" || r.pending_comment_count > 0);
@@ -207,3 +216,8 @@ defineMethod({
     return { total, rows: withPilot && pilot ? rows.map((r) => ({ ...r, ...pilot.get(r.id)!, waits_on: waits?.get(r.id) ?? null })) : rows };
     },
 });
+
+function inOrder<T extends { id: number }>(ids: readonly number[], items: readonly T[]): T[] {
+    const byId = new Map(items.map((t) => [t.id, t]));
+    return ids.flatMap((id) => byId.get(id) ?? []);
+}

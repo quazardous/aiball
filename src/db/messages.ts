@@ -433,6 +433,42 @@ export function listMessages(filters: {
 }
 
 /**
+ * #5406 — what the inbox filters, sorts and pages on, without the bodies: a
+ * list over every project read each ticket whole to keep a page of them.
+ * Newest first, as `listMessages` lists them.
+ */
+export type TicketHead = Pick<Message, "id" | "project" | "status" | "intent" | "priority" | "postponed_until" | "created_at">;
+
+export function listTicketHeads(project?: string): TicketHead[] {
+    const t = schema.tickets;
+    let q = getDb().select({
+        id: t.id, project: t.project, status: t.status, intent: t.intent,
+        priority: t.priority, postponedUntil: t.postponedUntil, createdAt: t.createdAt,
+    }).from(t).$dynamic();
+    if (project) q = q.where(eq(t.project, project));
+    return q.orderBy(desc(t.id)).all().map((r) => ({
+        id: r.id,
+        project: r.project,
+        status: r.status as MessageStatus,
+        intent: (r.intent as Message["intent"]) ?? null,
+        priority: (r.priority as Message["priority"]) ?? "normal",
+        postponed_until: r.postponedUntil ?? null,
+        created_at: r.createdAt,
+    }));
+}
+
+/** #5406 — the named tickets whole, in the order given; an unknown id is skipped. */
+export function ticketMessagesByIds(ids: readonly number[]): Message[] {
+    const byId = new Map<number, Message>();
+    for (let i = 0; i < ids.length; i += 500) {
+        const chunk = ids.slice(i, i + 500);
+        for (const r of getDb().select().from(schema.tickets).where(inArray(schema.tickets.id, chunk)).all())
+            byId.set(r.id, ticketRowToMessage(r));
+    }
+    return ids.flatMap((id) => byId.get(id) ?? []);
+}
+
+/**
  * List pending lifecycle events of one or more kinds on a given ticket.
  * Used by submitMessage to clean up stale lifecycle pendings when a
  * terminal event lands — e.g. a successful close should reject any

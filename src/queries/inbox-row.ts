@@ -150,7 +150,7 @@ export function buildInboxRowContext(
  * row for every ticket of the board; the row builder reads the same function,
  * so the two cannot disagree.
  */
-export function inboxRowCheap(t: Message, agg: ReturnType<typeof emptyAgg>, nowStr: string) {
+export function inboxRowCheap(t: Pick<Message, "status" | "intent" | "priority" | "postponed_until" | "created_at">, agg: ReturnType<typeof emptyAgg>, nowStr: string) {
     const postponedUntil = t.postponed_until ?? null;
     return {
         status: t.status,
