@@ -73,6 +73,30 @@ export interface PendingListOpts {
 /** #3777 — how long a write waits for the daemon before it is spooled. */
 const POST_TIMEOUT_MS = 15_000;
 
+/**
+ * #5609 — how long a read waits. Under load the daemon's event loop stalls for
+ * more than two seconds at times, and the old 2 s budget gave up on calls it
+ * then answered: a `ticket_reply` lost its lookup before posting anything.
+ */
+const READ_TIMEOUT_MS = 5_000;
+
+/**
+ * #5609 — the bus methods that only read, by their verb. Every other method
+ * changes something, and waits as long as a post: a write the client gives up
+ * on may still land, and its caller cannot tell. An unknown verb waits as a
+ * write, which only ever costs a longer wait.
+ */
+const READ_VERBS = new Set([
+    "get", "list", "search", "stats", "count", "pending_count", "neighbors", "audit",
+    "subscriptions", "payload", "rules", "plans_to_execute", "critical", "feed_path",
+    "milestones", "standing_prompt", "managed", "bookends",
+]);
+
+/** #5609 — whether a bus method only reads. */
+export function isReadMethod(method: string): boolean {
+    return READ_VERBS.has(method.slice(method.lastIndexOf(".") + 1));
+}
+
 export class AiballClient {
     readonly url: string;
     readonly home: string;
@@ -97,7 +121,7 @@ export class AiballClient {
             join(homedir(), ".local", "share", "aiball");
         this.spoolDir = join(this.home, "spool");
         this.outboxDir = join(this.home, "outbox");
-        this.timeoutMs = opts.timeoutMs ?? 2000;
+        this.timeoutMs = opts.timeoutMs ?? READ_TIMEOUT_MS;
         this.agentId = opts.agentId ?? resolveAgentId();
         this.defaultProject =
             opts.defaultProject ?? resolveDefaultProject();
@@ -185,7 +209,12 @@ export class AiballClient {
      *   may have run), no `status`, so `postMessage` spools it as it spools a
      *   request cut after its bytes left.
      */
-    protected call<T = unknown>(method: string, params: Record<string, unknown> = {}, timeoutMs: number = this.timeoutMs): Promise<T> {
+    protected call<T = unknown>(
+        method: string,
+        params: Record<string, unknown> = {},
+        // #5609 — a read waits the client's budget, a write at least a post's.
+        timeoutMs: number = isReadMethod(method) ? this.timeoutMs : Math.max(this.timeoutMs, POST_TIMEOUT_MS),
+    ): Promise<T> {
         return withRetry(async () => {
             const bus = await this.bus().catch((e: Error & { code?: string }) => {
                 // The daemon answered the opening, and refused it (a token it does not know…).
@@ -338,8 +367,8 @@ export class AiballClient {
         msg = { ...msg, idempotency_key: msg.idempotency_key ?? randomUUID() };
         try {
             // #3777 — a write waits out a daemon busy for a second or two (its
-            // stalls) instead of falling to the spool at the 2 s read budget.
-            return await this.call("message.post", msg, Math.max(this.timeoutMs, POST_TIMEOUT_MS));
+            // stalls) instead of falling to the spool at the read budget.
+            return await this.call("message.post", msg);
         } catch (e) {
             const status = (e as { status?: number }).status;
             if (typeof status === "number" && status >= 400 && status < 500) {

@@ -27,6 +27,10 @@ dates are YYYY-MM-DD.
 
 - A proxy node can be renamed from the hub, in its page under Nodes. Two systems on one machine no longer show under the same hostname, and the name holds whatever the node calls itself.
 
+### Fixed
+
+- Agent calls to the board no longer give up after 2 seconds on a busy machine: a read waits up to 5 seconds, and a write (a relation, a decision, a move) up to 15, as a post already did. Before, a reply could fail before posting anything, and a relation could land after its caller had been told it failed.
+
 ## [0.60.1] — 2026-12-02
 
 ### Changed

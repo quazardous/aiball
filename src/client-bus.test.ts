@@ -126,6 +126,22 @@ test("a post cut in flight goes to the spool, as a request cut after its bytes l
     assert.equal(readdirSync(c.spoolDir).length, 1);
 });
 
+test("#5609 — a write outwaits a stalled daemon that a read gives up on", async () => {
+    // The daemon answers after 300 ms, as one stalled under load does.
+    const fake = await fakeBus((ws, f) => { setTimeout(() => ws.send(JSON.stringify({ jsonrpc: "2.0", id: f.id, result: { relations: [] } })), 300); });
+    const c = new AiballClient({ socketPath: fake.path, agentId: "boss", home: join(home, "slow"), timeoutMs: 100 });
+    await assert.rejects(c.getMessage(1), /bus message\.get → timeout after 100ms/, "a read keeps the client's budget");
+    await c.relate(1, 2, "depends_on"); // a write waits at least a post's 15 s
+    assert.deepEqual(fake.seen.map((f) => (f as { method: string }).method), ["message.get", "ticket.relate"], "each sent once");
+});
+
+test("#5609 — reads wait 5 s by default; a verb that is not a read waits as a write", async () => {
+    const { isReadMethod } = await import("./client.js");
+    assert.equal(new AiballClient({ socketPath: sock, agentId: "boss", home: join(home, "boss") }).timeoutMs, 5000);
+    for (const m of ["message.get", "ticket.get", "ticket.list", "message.search", "unread.count", "graph.neighbors"]) assert.ok(isReadMethod(m), m);
+    for (const m of ["ticket.relate", "message.post", "message.decide", "ticket.move", "unread.mark_read", "ticket.set_payload", "some.new_verb"]) assert.ok(!isReadMethod(m), m);
+});
+
 test("a short-lived process exits without closing the connection", async () => {
     const script = `
         const { AiballClient } = await import(${JSON.stringify(join(import.meta.dirname, "client.ts"))});
