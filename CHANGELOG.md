@@ -29,7 +29,7 @@ dates are YYYY-MM-DD.
 
 ### Changed
 
-- The GNOME top-bar extension shows its icon alone, at the far right of the bar, and its menu says each thing on a short line: on a proxy node, the master by its short name, whether it answers, and the copy of the board; the counters one per line.
+- The GNOME top-bar extension shows its icon alone, without a number, and its menu says each thing on a short line: on a proxy node, the master by its short name, whether it answers, and the copy of the board; the counters one per line.
 
 ### Fixed
 

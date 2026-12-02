@@ -50,8 +50,8 @@ nothing in the extension acts on its own.
 
 The icon is the aiball logo — the Windows tray's sphere, redrawn in one colour
 so it takes the panel theme's colour like any system icon. It turns red while
-the daemon is down. It sits at the far right of the top bar, after the system
-menu.
+the daemon is down. It is an icon of its own, with its own menu, beside the
+system menu.
 
 The top bar carries the icon alone, no number: its colour says when something
 is wrong, and the counts are one click away. The menu says each thing on a short

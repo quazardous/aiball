@@ -573,9 +573,9 @@ class AiballIndicator extends PanelMenu.Button {
 export default class AiballExtension extends Extension {
     enable() {
         this._indicator = new AiballIndicator(this);
-        // #5678 — at the far right of the top bar, after the system menu: a
-        // negative position appends to the right box.
-        Main.panel.addToStatusArea(this.uuid, this._indicator, -1, 'right');
+        // #5678 — an icon of its own, with its own menu, beside the system menu:
+        // the shell's default place for an indicator.
+        Main.panel.addToStatusArea(this.uuid, this._indicator);
     }
 
     disable() {
