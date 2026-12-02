@@ -108,13 +108,15 @@ const actions = await import(pathToFileURL(ACTIONS_FILE).href) as {
 // #2290 — what the indicator says about the daemon, proxy nodes included.
 const NODE_FILE = join(import.meta.dirname, "..", "..", "gnome", GNOME_EXTENSION_UUID, "nodeState.js");
 type View = { state: string; upstream?: string | null; version?: string | null };
-type Look = { icon: string; styleClass: string | null; localUp: boolean; showCounts: boolean; countsPrefix: string; stateLine: string; boardUrl: string };
+type Look = { icon: string; styleClass: string | null; localUp: boolean; showCounts: boolean; countsHeading: string | null; stateLines: string[]; boardUrl: string };
 const node = await import(pathToFileURL(NODE_FILE).href) as {
     ICON_LOCAL: string;
     ICON_PROXY: string;
     daemonView: (node: unknown, health: unknown) => View;
     replicaWords: (replica: unknown) => string;
     presentation: (view: View, localBoardUrl: string) => Look;
+    upstreamName: (url: string | null) => string;
+    countLines: (counts: { pending: number; actionable: number; open: number; loops: number } | null) => string[];
     actionLabel: (label: string, proxy: boolean) => string;
     TAKE_LABEL: string;
     takeArgv: (url: string) => string[];
@@ -270,24 +272,37 @@ test("each state has its icon, colour, board link and counters", () => {
     assert.deepEqual(pick(node.presentation({ state: "up", version: "0.39.0" }, local)), [node.ICON_LOCAL, null, true, true, local]);
     const proxyUp = node.presentation({ state: "proxy-up", upstream: "https://a:7777", version: "0.39.0" }, local);
     assert.deepEqual(pick(proxyUp), [node.ICON_PROXY, null, true, true, "https://a:7777/"]);
-    assert.match(proxyUp.countsPrefix, /remote/, "the counters are the remote board's, and say so");
-    assert.match(proxyUp.stateLine, /https:\/\/a:7777/);
+    assert.equal(proxyUp.countsHeading, "On a's board", "the counters are the remote board's, and say so");
+    assert.deepEqual(proxyUp.stateLines, ["Node of a", "Master reachable · 0.39.0"]);
     const remoteDown = node.presentation({ state: "proxy-remote-down", upstream: "https://a:7777" }, local);
     assert.deepEqual(pick(remoteDown), [node.ICON_PROXY, "aiball-upstream-down", true, false, "https://a:7777/"]);
-    assert.match(remoteDown.stateLine, /unreachable/);
+    assert.deepEqual(remoteDown.stateLines, ["Node of a", "Master unreachable"]);
+    assert.deepEqual(node.presentation({ state: "up", version: "0.39.0" }, local).stateLines, ["Daemon up · 0.39.0"]);
+    assert.deepEqual(node.presentation({ state: "down" }, local).stateLines, ["Daemon down"]);
 });
 
 test("a proxy node with a copy of the board says how far along it is, and serves it when cut", () => {
     const local = "http://127.0.0.1:7777/";
     const replica = { kept: 120, total: 4936, complete: false, cursor: 4900, synced_at: "2026-11-09T09:30:00.000Z" };
     const up = node.daemonView({ ok: true, proxy: true, upstream: "https://a:7777", replica }, { ok: true, version: "0.59.0" });
-    assert.match(node.presentation(up, local).stateLine, /copy of the board: 120\/4936/);
+    assert.deepEqual(node.presentation(up, local).stateLines.slice(-1), ["Board copy 120/4936"]);
     const withFiles = node.daemonView({ ok: true, proxy: true, upstream: "https://a:7777", replica: { ...replica, files: { kept: 30, total: 1357 } } }, { ok: true });
-    assert.match(node.presentation(withFiles, local).stateLine, /120\/4936, files 30\/1357/);
+    assert.deepEqual(node.presentation(withFiles, local).stateLines.slice(-1), ["Board copy 120/4936, files 30/1357"]);
     const done = node.daemonView({ ok: true, proxy: true, upstream: "https://a:7777", replica: { ...replica, complete: true } }, { ok: true });
-    assert.match(node.presentation(done, local).stateLine, /copy of the board complete/);
+    assert.deepEqual(node.presentation(done, local).stateLines.slice(-1), ["Board copy complete"]);
     const cut = node.daemonView({ ok: true, proxy: true, upstream: "https://a:7777", replica }, null);
-    assert.match(node.presentation(cut, local).stateLine, /unreachable — reads served from its copy \(as of 09:30 UTC\)/);
+    const at = new Date("2026-11-09T09:30:00.000Z");
+    const hhmm = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+    assert.equal(node.presentation(cut, local).stateLines[1], `Master unreachable · reads from the copy (as of ${hhmm})`, "the time in this machine's zone");
+});
+
+test("#5678 — the master by its short name, and one line per counter", () => {
+    assert.equal(node.upstreamName("https://papy.tail525625.ts.net:8443/aiball"), "papy");
+    assert.equal(node.upstreamName("http://100.64.0.3:7777"), "100.64.0.3");
+    assert.equal(node.upstreamName(null), "the master");
+    assert.deepEqual(node.countLines({ pending: 130, actionable: 90, open: 278, loops: 9 }), ["130 to moderate", "90 actionable", "278 open", "9 loops"]);
+    assert.deepEqual(node.countLines({ pending: 0, actionable: 1, open: 2, loops: 0 }), ["0 to moderate", "1 actionable", "2 open"], "no loops line without loops");
+    assert.deepEqual(node.countLines(null), []);
 });
 
 test("on a proxy node the actions say they act on the relay", () => {

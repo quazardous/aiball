@@ -27,6 +27,10 @@ dates are YYYY-MM-DD.
 
 - A proxy node can be renamed from the hub, in its page under Nodes. Two systems on one machine no longer show under the same hostname, and the name holds whatever the node calls itself.
 
+### Changed
+
+- The GNOME top-bar extension shows its icon alone, at the far right of the bar, and its menu says each thing on a short line: on a proxy node, the master by its short name, whether it answers, and the copy of the board; the counters one per line.
+
 ### Fixed
 
 - Agent calls to the board no longer give up after 2 seconds on a busy machine: a read waits up to 5 seconds, and a write (a relation, a decision, a move) up to 15, as a post already did. Before, a reply could fail before posting anything, and a relation could land after its caller had been told it failed.

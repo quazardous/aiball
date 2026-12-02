@@ -50,11 +50,12 @@ nothing in the extension acts on its own.
 
 The icon is the aiball logo — the Windows tray's sphere, redrawn in one colour
 so it takes the panel theme's colour like any system icon. It turns red while
-the daemon is down.
+the daemon is down. It sits at the far right of the top bar, after the system
+menu.
 
-The top bar carries **one** number: tickets waiting on a human decision. That
-is the count that should make you look up; a bar full of numbers is a bar
-nobody reads. Everything else is one click away in the menu:
+The top bar carries the icon alone, no number: its colour says when something
+is wrong, and the counts are one click away. The menu says each thing on a short
+line of its own:
 
 - the daemon's state and version,
 - whether an update is out, with *Copy the update command* (the exact command
@@ -66,8 +67,8 @@ nobody reads. Everything else is one click away in the menu:
   release shows one notification, not one per refresh. See *Staying up to
   date* in [INSTALL.md](./INSTALL.md);
 - tickets to moderate, actionable tickets, open tickets — summed across every
-  project,
-- how many loops are running,
+  project, one line each,
+- how many loops are running, when some are,
 - shortcuts to open the board, and to start, stop, restart the daemon or reload
   its config — each greyed out while it cannot apply (start while the daemon
   is up, the others while it is down). Stopping disconnects every loop, and
@@ -98,9 +99,11 @@ Windows tray does:
 - **the relay is up but the remote does not answer** → the same icon in orange,
   and no counters.
 
-A node that keeps a copy of the board says how far along it is in its state
-line ("copy of the board: 120/4936", "copy of the board complete"), and, when
-the remote does not answer, that it serves reads from its copy and as of when.
+The menu names the master by its short name ("Node of papy", "Master
+reachable · 0.60.1"), and heads the counters "On papy's board". A node that
+keeps a copy of the board says how far along it is on a line of its own ("Board
+copy 120/4936", "Board copy complete"), and, when the remote does not answer,
+that it serves reads from its copy and as of when, in this machine's time.
 
 On such a node the menu also offers *Take the board over (become the master)*:
 greyed out with the reason while the node cannot (its copy is not complete, the

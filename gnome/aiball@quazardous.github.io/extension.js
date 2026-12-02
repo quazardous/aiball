@@ -28,7 +28,7 @@ import {AiballBus} from './aiballBus.js';
 import {movesCounters, refreshDelay, sumCounts, tickReads} from './countersState.js';
 import {ACTIONS, AUTOSTART, autostartFromIsEnabled, isActionSensitive} from './daemonActions.js';
 import {TAILNET, aiballTailnetUrl, tailnetMenu, tailscaleConnection, tailscaleProvider} from './tailscaleState.js';
-import {HEALTH_PATH, ICON_LOCAL, NODE_PATH, actionLabel, daemonView, presentation, takeArgv, takeConfirmation, takeEntry, takeResult} from './nodeState.js';
+import {HEALTH_PATH, ICON_LOCAL, NODE_PATH, actionLabel, countLines, daemonView, presentation, takeArgv, takeConfirmation, takeEntry, takeResult} from './nodeState.js';
 import {VERSION, installConfirmation, parseVersion, updateResult, versionMenu} from './versionState.js';
 
 /*
@@ -78,21 +78,20 @@ class AiballIndicator extends PanelMenu.Button {
             style_class: 'system-status-icon',
         });
         this._iconFile = ICON_LOCAL;
-        this._label = new St.Label({
-            text: '',
-            y_align: 2 /* Clutter.ActorAlign.CENTER */,
-            style_class: 'aiball-count',
-        });
-        this._label.visible = false;
+        // #5678 — the icon alone: its colour says when something is wrong, and
+        // the counters are a click away, in the menu.
         box.add_child(this._icon);
-        box.add_child(this._label);
         this.add_child(box);
 
-        this._stateItem = new PopupMenu.PopupMenuItem('checking…', {reactive: false});
-        this.menu.addMenuItem(this._stateItem);
-        this._countsItem = new PopupMenu.PopupMenuItem('', {reactive: false});
-        this._countsItem.visible = false;
-        this.menu.addMenuItem(this._countsItem);
+        // #5678 — the state and the counters as short lines, one fact each.
+        this._stateItems = this._addLines(3);
+        this._stateItems[0].label.text = 'checking…';
+        this._stateItems[0].visible = true;
+        this._countsSeparator = new PopupMenu.PopupSeparatorMenuItem();
+        this._countsSeparator.visible = false;
+        this.menu.addMenuItem(this._countsSeparator);
+        this._countsHeading = this._addLines(1)[0];
+        this._countItems = this._addLines(4);
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
         this._addAction('Open the board', () => {
@@ -509,7 +508,7 @@ class AiballIndicator extends PanelMenu.Button {
             item.label.text = actionLabel(action.label, proxy);
             item.setSensitive(isActionSensitive(action, p.localUp));
         }
-        this._stateItem.label.text = p.stateLine;
+        this._showLines(this._stateItems, p.stateLines);
         this._view = view;
         this._showTake();
         // The logo either way — with the uplink arrow on a proxy node — and a
@@ -522,27 +521,37 @@ class AiballIndicator extends PanelMenu.Button {
         for (const cls of ['aiball-down', 'aiball-upstream-down'])
             this._icon.remove_style_class_name(cls);
         if (p.styleClass) this._icon.add_style_class_name(p.styleClass);
-        if (!p.showCounts) {
-            this._label.visible = false;
-            this._countsItem.visible = false;
-        }
+        if (!p.showCounts) this._showCountLines(null);
+    }
+
+    /** `n` menu lines that only say something, hidden until they have text. */
+    _addLines(n) {
+        return Array.from({length: n}, () => {
+            const item = new PopupMenu.PopupMenuItem('', {reactive: false});
+            item.visible = false;
+            this.menu.addMenuItem(item);
+            return item;
+        });
+    }
+
+    _showLines(items, lines) {
+        items.forEach((item, i) => {
+            item.label.text = lines[i] ?? '';
+            item.visible = !!lines[i];
+        });
+    }
+
+    /** The counters, under the board they count when it is not this machine's. */
+    _showCountLines(counts) {
+        const lines = countLines(counts);
+        this._countsSeparator.visible = lines.length > 0;
+        const heading = lines.length > 0 ? this._presentation?.countsHeading : null;
+        this._showLines([this._countsHeading], heading ? [heading] : []);
+        this._showLines(this._countItems, lines);
     }
 
     _setCounts(counts) {
-        if (!counts || this._presentation?.showCounts === false) {
-            this._countsItem.visible = false;
-            this._label.visible = false;
-            return;
-        }
-        this._countsItem.visible = true;
-        this._countsItem.label.text =
-            `${this._presentation?.countsPrefix ?? ''}${counts.pending} to moderate · ${counts.actionable} actionable · ${counts.open} open`
-            + (counts.loops > 0 ? ` · ${counts.loops} loop${counts.loops > 1 ? 's' : ''}` : '');
-        // The bar carries ONE number, and it is the one that wants YOU: tickets
-        // waiting on a human decision. Everything else is in the menu, a click
-        // away, because a bar full of numbers is a bar nobody reads.
-        this._label.text = counts.pending > 0 ? ` ${counts.pending}` : '';
-        this._label.visible = counts.pending > 0;
+        this._showCountLines(this._presentation?.showCounts === false ? null : counts);
     }
 
     destroy() {
@@ -564,7 +573,9 @@ class AiballIndicator extends PanelMenu.Button {
 export default class AiballExtension extends Extension {
     enable() {
         this._indicator = new AiballIndicator(this);
-        Main.panel.addToStatusArea(this.uuid, this._indicator);
+        // #5678 — at the far right of the top bar, after the system menu: a
+        // negative position appends to the right box.
+        Main.panel.addToStatusArea(this.uuid, this._indicator, -1, 'right');
     }
 
     disable() {
