@@ -23,6 +23,8 @@ dates are YYYY-MM-DD.
 
 ## [Unreleased]
 
+## [0.60.1] — 2026-12-02
+
 ### Changed
 
 - The ticket list across all projects answers about twice as fast: it filters, sorts and pages on a light read of the tickets, and reads the whole ticket only for the rows it returns.
