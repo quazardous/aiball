@@ -23,6 +23,10 @@ dates are YYYY-MM-DD.
 
 ## [Unreleased]
 
+### Fixed
+
+- `aiball master take` no longer fails on an old board: rows left behind by a deleted ticket or comment (pings at comments long gone) are never copied, so the check that the copy matches the master leaves them out of its counts. Nothing is deleted.
+
 ## [0.61.0] — 2026-12-02
 
 ### Added

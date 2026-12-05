@@ -84,3 +84,22 @@ test("#4874 — the board's master and its switches, for the moderator's panel o
     upsertConsumer({ consumer_id: "bot", kind: "agent" });
     await assert.rejects(callMethod(testCaller("bot", { kind: "agent" }), "master.state", {}));
 });
+
+test("the counts a switch compares skip rows that hang off no ticket, and delete nothing", async () => {
+    const { boardCounts } = await import("./master-switch.js");
+    const { getRawSqlite } = await import("./db/connection.js");
+    const { createProject } = await import("./db/projects.js");
+    const { submitMessage } = await import("./messages.js");
+    upsertConsumer({ consumer_id: "boss", kind: "human" });
+    createProject({ name: "p-count" });
+    const id = submitMessage({ project: "p-count", kind: "ticket_created", title: "t", body: "b", by_agent: "boss" }).id;
+    submitMessage({ project: "p-count", kind: "comment_added", ticket_id: id, parent_id: id, body: "c", by_agent: "boss" });
+    const db = getRawSqlite();
+    const raw = () => (db.prepare(`SELECT count(*) AS n FROM "pings"`).get() as { n: number }).n;
+    const before = boardCounts();
+    assert.equal(before.pings, raw(), "nothing to skip yet");
+    // A ping at a comment that no longer exists, as old boards hold.
+    db.prepare(`INSERT INTO "pings" ("recipient", "ticket_id", "comment_id", "created_at") VALUES ('boss', NULL, 987654321, '2026-05-11T16:00:06.562Z')`).run();
+    assert.deepEqual(boardCounts(), before, "the orphan is not counted");
+    assert.equal(raw(), before.pings + 1, "and it is still there");
+});

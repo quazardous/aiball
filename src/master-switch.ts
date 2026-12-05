@@ -37,9 +37,28 @@ export interface HandoverBegun {
 /** The counts a node checks against its master's, table by table. */
 export const COUNTED = ["tickets", "_messages", "consumers", "pings", "ticket_subscriptions", "ticket_tags"] as const;
 
+/**
+ * A ticket's rows are counted only when they hang off a ticket that
+ * exists: the rows its document carries (`DOCUMENTS` in `db/documents.ts`). A
+ * row left behind by a deleted ticket or comment (old pings point at comments
+ * long gone) is never copied, so counting it on the master would make every
+ * switch fail, and nothing reads it. Such rows stay where they are: the count
+ * skips them, nothing deletes them.
+ */
+const LIVE_TICKET = `"ticket_id" IN (SELECT "id" FROM "tickets")`;
+const COUNTED_WHERE: Partial<Record<(typeof COUNTED)[number], string>> = {
+    _messages: LIVE_TICKET,
+    ticket_tags: LIVE_TICKET,
+    ticket_subscriptions: LIVE_TICKET,
+    pings: `${LIVE_TICKET} OR "comment_id" IN (SELECT "id" FROM "_messages" WHERE ${LIVE_TICKET})`,
+};
+
 export function boardCounts(): Record<string, number> {
     const db = getRawSqlite();
-    return Object.fromEntries(COUNTED.map((t) => [t, (db.prepare(`SELECT count(*) AS n FROM "${t}"`).get() as { n: number }).n]));
+    return Object.fromEntries(COUNTED.map((t) => {
+        const where = COUNTED_WHERE[t];
+        return [t, (db.prepare(`SELECT count(*) AS n FROM "${t}"${where ? ` WHERE ${where}` : ""}`).get() as { n: number }).n];
+    }));
 }
 
 /** Whether `url` is a link A's tokens may cross: https, a tailnet address, or this machine. */
